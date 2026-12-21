@@ -9,7 +9,7 @@ Il database è già pronto su Supabase (progetto "torgklar", Stoccolma) e `js/co
 3. **Supabase > Authentication:** password minima di 10 caratteri, conferma via e-mail attiva.
 4. **E-mail:** per utenti veri collega un servizio di invio tuo (SMTP). Quello incluso è solo per le prove.
 5. In `js/config.js` compila CONTACT (contatto) e OPERATOR (responsabile): compaiono nell'informativa. **Mai la chiave segreta (service_role).**
-6. A ogni aggiornamento aumenta il numero nella riga `const V = 'app-3'` di `sw.js`.
+6. A ogni aggiornamento aumenta il numero nella riga `const V = 'app-4'` di `sw.js`.
 
 `supabase/schema.sql` serve solo per ricreare il database da un'altra parte.
 
