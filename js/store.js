@@ -3,7 +3,7 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { uid } from './core.js';
 
-export const KINDS = ['settings', 'ingredient', 'packaging', 'product', 'event', 'order', 'sale', 'move', 'done', 'money', 'asset', 'log', 'clean', 'pay'];
+export const KINDS = ['settings', 'ingredient', 'packaging', 'product', 'event', 'order', 'sale', 'move', 'done', 'money', 'asset', 'log', 'clean', 'pay', 'todo'];
 const BASE = { labor: '250', over: '10', target: '60', vat: '0', tax: '0', goal: '', est: true, fee: '0', cur: 'NOK', safety: true, coolMax: '120', units: [{ id: 'u1', n: 'Kjøleskap', k: 'chill' }, { id: 'u2', n: 'Fryser', k: 'freeze' }] };
 const mem = {};
 export const ls = {
@@ -50,7 +50,7 @@ export function setPath(k, id, path, v) {
 
 export function open(u) {
   persist(); user = u; reset();
-  try { const c = JSON.parse(ls.get(key()) || 'null'); if (c) { cursor = c.cursor || 0; (c.dirty || []).forEach(d => dirty[d] = version++); c.rows.forEach(([k, L]) => L.forEach(r => maps[k]?.set(r.id, r))) } } catch { reset() }
+  try { const c = JSON.parse(ls.get(key()) || 'null'); if (c) { cursor = c.rows.length < KINDS.length ? 0 : c.cursor || 0; (c.dirty || []).forEach(d => dirty[d] = version++); c.rows.forEach(([k, L]) => L.forEach(r => maps[k]?.set(r.id, r))) } } catch { reset() }
   if (live) { sb.removeChannel(live); live = null }
   // The server says when something changed, so website orders and other phones show up at once.
   if (sb && u !== 'demo') { let w; live = sb.channel('mine-' + u).on('postgres_changes', { event: '*', schema: 'public', table: 'records', filter: 'user_id=eq.' + u }, () => { clearTimeout(w); w = setTimeout(sync, 350) }).subscribe() }

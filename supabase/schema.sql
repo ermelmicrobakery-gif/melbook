@@ -5,7 +5,7 @@ create sequence if not exists public.records_rev;
 
 create table if not exists public.records (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  kind    text not null check (kind in ('settings','ingredient','packaging','product','event','order','sale','move','done','money','asset','log','clean','pay')),
+  kind    text not null check (kind in ('settings','ingredient','packaging','product','event','order','sale','move','done','money','asset','log','clean','pay','todo')),
   id      text not null check (length(id) between 1 and 120),
   data    jsonb not null default '{}' check (jsonb_typeof(data) = 'object' and length(data::text) < 60000),
   deleted boolean not null default false,
