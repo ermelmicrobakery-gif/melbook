@@ -72,3 +72,21 @@ grant execute on function public.push_key(text, text), public.digest_claim(uuid,
 
 -- The clock (needs the pg_cron and pg_net extensions). The function itself only sends between 08 and 09 Norwegian time, once a day.
 -- select cron.schedule('melbook-morning', '2,12 6,7 * * *', $$select net.http_post(url := 'https://YOUR-PROJECT.supabase.co/functions/v1/push', body := '{"t":"morning"}'::jsonb)$$);
+
+-- Figures for the owner's own weekly summary: no customer names, contacts, notes or food safety log.
+create or replace function public.site_recap(uid uuid) returns jsonb language sql stable set search_path = '' as $$
+  select jsonb_build_object('ok', true, 'day', to_char(now() at time zone 'Europe/Oslo', 'YYYY-MM-DD'), 'rows', coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'id', id, 'data', case kind
+    when 'order' then jsonb_build_object('ev', data->'ev', 'paid', data->'paid', 'items', data->'items', 'adjs', data->'adjs', 'desk', coalesce(data->>'name', '') ilike 'banco%')
+    when 'settings' then jsonb_strip_nulls(jsonb_build_object('labor', data->'labor', 'over', data->'over', 'target', data->'target', 'vat', data->'vat', 'tax', data->'tax', 'est', data->'est', 'fee', data->'fee', 'goal', data->'goal'))
+    when 'pay' then jsonb_build_object('date', data->'date', 'f', data->'f')
+    when 'product' then data - 'steps' else data end)), '[]'))
+  from public.records where user_id = uid and not deleted and kind in ('settings','ingredient','packaging','product','event','order','sale','move','done','money','asset','pay','todo') and (kind <> 'settings' or id = 'main') and (kind <> 'todo' or id not like 'web-%') $$;
+revoke all on function public.site_recap(uuid) from public, anon, authenticated;
+do $do$
+declare f text := pg_get_functiondef('public.site_more(uuid,jsonb)'::regprocedure);
+begin
+  if f like '%public.site_recap(uid)%' then return; end if;
+  f := replace(f, 'return ''{"error":"unknown"}'';', 'if p->>''t'' = ''recap'' then return public.site_recap(uid); end if; return ''{"error":"unknown"}'';');
+  if f not like '%public.site_recap(uid)%' then raise exception 'site_more not patched'; end if;
+  execute f;
+end $do$;

@@ -310,13 +310,15 @@ function todos() {
 
 /* ---------- notifications ---------- */
 let push = '';
-const canPush = () => db.sb && !db.isDemo() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const inside = /Claude\/|FBAN|FBAV|Instagram|; wv\)/.test(navigator.userAgent); // windows inside other apps cannot show notifications
+const canPush = () => !inside && db.sb && !db.isDemo() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const pushState = async () => { if (!canPush()) return; try { const r = await navigator.serviceWorker.getRegistration(), s = r && await r.pushManager.getSubscription(); push = s && Notification.permission === 'granted' ? 'on' : Notification.permission === 'denied' ? 'no' : ''; if (open) render() } catch { } };
 function pushView() {
-  return `<section class="item" id="notify"><h3>${t('Notifications')}</h3><p class="hint">${t('A message on this phone when an order comes in from your website, and at eight in the morning when there is something to do.')}</p>${!canPush() ? `<p class="note">${t('On iPhone, first add Melbook to the home screen and open it from there.')}</p>` : push === 'no' ? `<p class="note">${t('Notifications are blocked. Allow them for Melbook in the phone settings.')}</p>` : push === 'on' ? `<div class="foot">${btn('pushTest', t('Send a test'))}${btn('pushOff', t('Turn off'), {}, 'quiet')}</div>` : btn('pushOn', t('Turn on notifications'), {}, 'main')}</section>`;
+  return `<section class="item" id="notify"><h3>${t('Notifications')}</h3><p class="hint">${t('A message on this phone when an order comes in from your website, and at eight in the morning when there is something to do.')}</p>${inside ? `<p class="note">${t('This window cannot show notifications. Open Melbook in Chrome on your phone and turn them on there.')}</p>` : !canPush() ? `<p class="note">${t('On iPhone, first add Melbook to the home screen and open it from there.')}</p>` : push === 'no' ? `<div class="note"><b>${t('The phone is blocking notifications from Melbook.')}</b><ol><li>${t('In Chrome: tap the icon to the left of the address, then Permissions, then Notifications, and allow them.')}</li><li>${t('If you open Melbook from its own icon: hold the icon, tap App info, then Notifications, and turn them on.')}</li><li>${t('Come back here and try again.')}</li></ol></div>${btn('pushOn', t('Try again'), {}, 'main')}` : push === 'on' ? `<div class="foot">${btn('pushTest', t('Send a test'))}${btn('pushOff', t('Turn off'), {}, 'quiet')}</div>` : btn('pushOn', t('Turn on notifications'), {}, 'main')}</section>`;
 }
 async function pushOn() {
-  if (await Notification.requestPermission() !== 'granted') { await pushState(); return }
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') { push = 'no'; say(p === 'denied' ? t('The phone is blocking notifications from Melbook.') : t('No permission was given. Tap the button again and choose Allow.')); return }
   const r = await navigator.serviceWorker.ready, { data, error } = await db.sb.functions.invoke('push', { body: { t: 'key' } }); if (error) throw error;
   const raw = atob(data.key.replace(/-/g, '+').replace(/_/g, '/')), old = await r.pushManager.getSubscription(); if (old) await old.unsubscribe();
   const j = (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) })).toJSON();
