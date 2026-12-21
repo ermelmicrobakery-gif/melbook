@@ -15,7 +15,7 @@ export const device = ls.get('tk-device') || (() => { const d = uid(); ls.set('t
 export const online = () => !!(SUPABASE_URL && SUPABASE_KEY);
 export const sb = online() && globalThis.supabase ? globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 
-let user = null, maps = {}, dirty = {}, cursor = 0, version = 1, saveT, pushT, busy = false, again = false, listener = () => { };
+let live = null, user = null, maps = {}, dirty = {}, cursor = 0, version = 1, saveT, pushT, busy = false, again = false, listener = () => { };
 export let status = 'local';
 const setStatus = s => { if (s !== status) { status = s; listener('status') } };
 const key = () => 'tk-data-' + user;
@@ -51,9 +51,12 @@ export function setPath(k, id, path, v) {
 export function open(u) {
   persist(); user = u; reset();
   try { const c = JSON.parse(ls.get(key()) || 'null'); if (c) { cursor = c.cursor || 0; (c.dirty || []).forEach(d => dirty[d] = version++); c.rows.forEach(([k, L]) => L.forEach(r => maps[k]?.set(r.id, r))) } } catch { reset() }
+  if (live) { sb.removeChannel(live); live = null }
+  // The server says when something changed, so website orders and other phones show up at once.
+  if (sb && u !== 'demo') { let w; live = sb.channel('mine-' + u).on('postgres_changes', { event: '*', schema: 'public', table: 'records', filter: 'user_id=eq.' + u }, () => { clearTimeout(w); w = setTimeout(sync, 350) }).subscribe() }
   status = u === 'demo' ? 'demo' : navigator.onLine === false ? 'offline' : 'saving';
 }
-export function forget() { clearTimeout(saveT); saveT = 0; clearTimeout(pushT); if (user) ls.del(key()); user = null; reset() }
+export function forget() { if (live) { sb.removeChannel(live); live = null }  clearTimeout(saveT); saveT = 0; clearTimeout(pushT); if (user) ls.del(key()); user = null; reset() }
 
 export async function sync() {
   if (!sb || !user || user === 'demo') return;
@@ -66,18 +69,18 @@ export async function sync() {
       const { error } = await sb.from('records').upsert(rows, { onConflict: 'user_id,kind,id' }); if (error) throw error;
       if (user !== me) return; batch.forEach(([d, v]) => { if (dirty[d] === v) delete dirty[d] });
     }
-    let from = Math.max(0, cursor - 200), changed = false;
+    let from = Math.max(0, cursor - 200), changed = false; const first = !cursor, web = [];
     for (; ;) {
       const { data, error } = await sb.from('records').select('kind,id,data,deleted,rev').gt('rev', from).order('rev').limit(500); if (error) throw error;
       if (user !== me) return;
       data.forEach(r => {
         from = Number(r.rev); if (dirty[r.kind + '|' + r.id] || !maps[r.kind]) return;
         if (r.deleted) changed = maps[r.kind].delete(r.id) || changed;
-        else { const v = Object.assign({}, r.data, { id: r.id }); if (JSON.stringify(maps[r.kind].get(r.id)) !== JSON.stringify(v)) { maps[r.kind].set(r.id, v); changed = true } }
+        else { const v = Object.assign({}, r.data, { id: r.id }); if (JSON.stringify(maps[r.kind].get(r.id)) !== JSON.stringify(v)) { if (!first && r.kind === 'order' && v.web && !maps.order.has(r.id)) web.push(v.name); maps[r.kind].set(r.id, v); changed = true } }
       });
       cursor = Math.max(cursor, from); if (data.length < 500) break;
     }
-    persist(); if (changed) listener('data'); setStatus(pending() ? 'saving' : 'ok');
+    persist(); if (web.length) listener('web', web); else if (changed) listener('data'); setStatus(pending() ? 'saving' : 'ok');
   } catch (e) {
     if (user === me) setStatus(navigator.onLine === false || /fetch|network/i.test(e.message || '') ? 'offline' : 'error');
   } finally { busy = false; if (again || (status === 'saving' && pending())) { again = false; clearTimeout(pushT); pushT = setTimeout(sync, 300) } }
@@ -88,6 +91,11 @@ if (sb) {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); sync() } else sync() });
 addEventListener('pagehide', flush);
+
+/* ---------- website connection ---------- */
+export const links = async () => { const { data, error } = await sb.from('links').select('key_hash,label,approved,created_at,last_at').order('created_at'); if (error) throw error; return data };
+export const approveLink = async h => { const { error } = await sb.from('links').update({ approved: true }).eq('key_hash', h); if (error) throw error };
+export const removeLink = async h => { const { error } = await sb.from('links').delete().eq('key_hash', h); if (error) throw error };
 
 /* ---------- backup ---------- */
 export const backup = () => JSON.stringify({ app: 'melbook', v: 1, at: new Date().toISOString(), rows: KINDS.map(k => [k, all(k)]) });

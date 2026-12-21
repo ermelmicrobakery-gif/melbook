@@ -11,7 +11,7 @@ Il database è già pronto su Supabase (progetto "torgklar", Stoccolma) e `js/co
 5. In `js/config.js` compila CONTACT (contatto) e OPERATOR (responsabile): compaiono nell'informativa. **Mai la chiave segreta (service_role).**
 6. A ogni aggiornamento aumenta il numero nella riga `const V = 'app-4'` di `sw.js`.
 
-`supabase/schema.sql` serve solo per ricreare il database da un'altra parte.
+`supabase/schema.sql` e poi `supabase/website-link.sql` servono solo per ricreare il database da un'altra parte.
 
 ## Vipps
 Economia > Vipps: si carica il report CSV scaricato dal portale Vipps (Reports). Nomi, telefoni e messaggi dei clienti non vengono letti. Le commissioni reali sostituiscono la stima.

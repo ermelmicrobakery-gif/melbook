@@ -133,8 +133,8 @@ export function month(D, m, day = today()) {
   // Real fees from the payment report replace the estimate as soon as the month has a report.
   const feeReal = pays.length > 0, fee = feeReal ? sum(pays.map(p => Math.abs(n(p.f)))) : all('fee');
   const income = sales + other, costs = est + waste + fee + extra + spent, dep = sum(D.asset.map(a => depreciation(a, m))), profit = income - costs - dep, tax = Math.max(profit, 0) * n(S.tax) / 100, own = profit - tax;
-  const variable = est + waste + fee + cat(['ingredients', 'packaging', 'fees']), cm = income > 0 ? 1 - variable / income : 0, bought = sum(D.asset.filter(a => a.from === m).map(a => n(a.cost))), hours = all('hours');
-  return { events: ev.length, sales, vat: all('vat'), coming: sum(R.filter(r => r.e.date > day).map(r => r.net)), due: all('gross') - all('paid'), other, income, est, waste, fee, feeReal, extra, spent, variable, food: est + waste + cat(['ingredients', 'packaging']), staff: cat(['staff']), costs, dep, profit, tax, own, loan, bought, cash: own + dep - loan - bought, hours, perHour: hours > 0 ? profit / hours : null, even: cm > 0 ? (costs - variable + dep) / cm : 0, double: est > 0 && cat(['ingredients', 'packaging']) > 0, doubleFee: fee > 0 && cat(['fees']) > 0 };
+  const variable = est + waste + fee + cat(['ingredients', 'packaging', 'fees']), cm = income > 0 ? 1 - variable / income : 0, debt = sum(D.asset.filter(a => a.loan).map(a => depreciation(a, m))), bought = sum(D.asset.filter(a => a.from === m && !a.loan).map(a => n(a.cost))), hours = all('hours');
+  return { events: ev.length, sales, vat: all('vat'), coming: sum(R.filter(r => r.e.date > day).map(r => r.net)), due: all('gross') - all('paid'), other, income, est, waste, fee, feeReal, extra, spent, variable, food: est + waste + cat(['ingredients', 'packaging']), staff: cat(['staff']), costs, dep, profit, tax, own, loan, bought, debt, cash: own + dep - debt - loan - bought, hours, perHour: hours > 0 ? profit / hours : null, even: cm > 0 ? (costs - variable + dep) / cm : 0, double: est > 0 && cat(['ingredients', 'packaging']) > 0, doubleFee: fee > 0 && cat(['fees']) > 0 };
 }
 // Which products and which places really earn. Only dates that have been held count.
 export function analysis(D, from, to, day = today()) {
@@ -202,7 +202,7 @@ export function fromGestionale(B) {
       const items = (o.items || []).filter(i => i.ref).map(i => ({ ref: i.ref, qty: i.qty, kr: price[i.ref] ?? '' }));
       const adjs = (o.adj || []).map(a => ({ t: { cpiu: 'costUp', cmeno: 'costDown', sconto: 'discount', supp: 'surcharge' }[a.t] || 'costUp', d: a.d || '', kr: String(a.kr ?? '') }));
       if (o.banco && !adjs.length) items.forEach(i => add('sale', e.id + '~' + i.ref + '~import', { ev: e.id, ref: i.ref, q: n(i.qty), un: n(((e.unsold || []).find(u => u.ref === i.ref) || {}).qty), kr: i.kr }));
-      else add('order', o.id || uid(), { ev: e.id, name: o.name || '', contact: o.contact || '', note: o.note || '', paid: !!o.paid, done: !!o.done, items, adjs });
+      else add('order', o.siteId ? 's-' + o.siteId : o.id || uid(), { ev: e.id, name: o.name || '', contact: o.contact || '', note: o.note || '', paid: !!o.paid, done: !!o.done, items, adjs });
     });
     const desk = (e.orders || []).find(o => o.banco);
     (e.unsold || []).filter(u => !desk || !(desk.items || []).some(i => i.ref === u.ref)).forEach(u => add('sale', e.id + '~' + u.ref + '~import', { ev: e.id, ref: u.ref, q: 0, un: n(u.qty), kr: price[u.ref] ?? '' }));
@@ -210,7 +210,7 @@ export function fromGestionale(B) {
   });
   (B.stock || []).filter(m => m.ref).forEach(m => add('move', m.id || uid(), { ref: m.ref, qty: m.qty, date: m.date, t: m.t === 'out' ? 'out' : 'in' }));
   Object.keys(B.m || {}).forEach(m => { const x = B.m[m] || {}; (x.inc || []).forEach(i => add('money', uid(), { date: m + '-01', t: 'in', d: i.d || '', a: i.a })); (x.exp || []).forEach(i => add('money', uid(), { date: m + '-01', t: 'out', d: i.d || '', c: CT[i.c] || 'other', a: i.a })) });
-  (B.assets || []).forEach(a => add('asset', uid(), { n: a.n || '', cost: a.cost, yrs: a.yrs, from: '2026-10' }));
+  (B.assets || []).forEach(a => add('asset', uid(), { n: a.n || '', cost: a.cost, yrs: String(a.yrs).replace(',', '.'), from: '2026-10', loan: /debit|prestit|lån|loan|mutuo/i.test(a.n || '') }));
   const I = ik.info || {}, app = ik.app || [];
   (ik.temp || []).forEach(x => { const a = app.find(q => q.id === x.a) || {}; add('log', x.id, { t: 'temp', d: x.d, h: x.t, u: x.a, un: a.n || '', k: a.k === 'frys' ? 'freeze' : 'chill', v: x.v, ok: !!x.ok, act: x.act || '', w: x.w || '' }) });
   (ik.cool || []).forEach(x => add('log', x.id, { t: 'cool', d: x.d, p: x.p, v0: x.v0, h0: x.t0, v1: x.v1, h1: x.t1, ok: !!x.ok, w: x.w || '' }));
