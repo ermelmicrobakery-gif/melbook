@@ -26,8 +26,9 @@ create or replace function public.link_norm(s text) returns text language sql im
 create or replace function public.link_last(s text) returns text language sql immutable set search_path = '' as $$
   select coalesce((regexp_match(btrim(public.link_norm(s)), '([a-z0-9]+)$'))[1], '') $$;
 
--- Finds the date a website market belongs to, or adds it.
-create or replace function public.link_event(uid uuid, m jsonb) returns text language plpgsql set search_path = '' as $$
+-- Finds the date a website market belongs to, or adds it. A date the owner deleted stays deleted, unless a real order comes in for it (ordered).
+drop function if exists public.link_event(uuid, jsonb);
+create or replace function public.link_event(uid uuid, m jsonb, ordered boolean) returns text language plpgsql set search_path = '' as $$
 declare eid text; d text := left(coalesce(m->>'date', ''), 10); nm text := left(coalesce(m->>'name', ''), 120); sid text := left(coalesce(m->>'id', ''), 80);
 begin
   if d !~ '^\d{4}-\d\d-\d\d$' or sid = '' then return null; end if;
@@ -38,8 +39,12 @@ begin
   if eid is not null then
     update public.records set data = data || jsonb_build_object('site', sid) where user_id = uid and kind = 'event' and id = eid; return eid;
   end if;
+  select id into eid from public.records where user_id = uid and kind = 'event' and deleted and (data->>'site' = sid or id = 'site-' || regexp_replace(sid, '[^A-Za-z0-9_-]', '', 'g')) limit 1;
+  if eid is not null then
+    if not ordered then return null; end if;
+    update public.records set deleted = false, data = data || jsonb_build_object('name', nm, 'date', d, 'time', left(coalesce(m->>'time', ''), 160), 'place', left(coalesce(m->>'place', ''), 160), 'site', sid, 'plan', '{}'::jsonb, 'extra', '[]'::jsonb) where user_id = uid and kind = 'event' and id = eid; return eid;
+  end if;
   eid := 'site-' || regexp_replace(sid, '[^A-Za-z0-9_-]', '', 'g');
-  if exists (select 1 from public.records where user_id = uid and kind = 'event' and id = eid) then return null; end if; -- removed by the owner: leave it removed
   insert into public.records (user_id, kind, id, data) values (uid, 'event', eid, jsonb_build_object('name', nm, 'date', d, 'time', left(coalesce(m->>'time', ''), 160), 'place', left(coalesce(m->>'place', ''), 160), 'site', sid, 'plan', '{}'::jsonb, 'extra', '[]'::jsonb));
   return eid;
 end $$;
@@ -65,7 +70,7 @@ begin
   if p->>'t' = 'order' then
     if oid = 's-' or jsonb_typeof(p->'items') is distinct from 'array' then return '{"error":"order"}'; end if;
     if exists (select 1 from public.records where user_id = uid and kind = 'order' and id = oid) then return '{"ok":true,"known":true}'; end if;
-    eid := public.link_event(uid, p->'mk'); if eid is null then return '{"error":"market"}'; end if;
+    eid := public.link_event(uid, p->'mk', true); if eid is null then return '{"error":"market"}'; end if;
     for it in select * from jsonb_array_elements(p->'items') limit 60 loop
       if coalesce(it->>'q', '') !~ '^\d{1,4}$' then continue; end if;
       select id into pid from public.records r where user_id = uid and kind = 'product' and not deleted and (coalesce(data->'site', '[]'::jsonb) ? (it->>'id')
@@ -81,10 +86,10 @@ begin
     -- Sites tidy away old orders; those stay here. Only orders for today or later are cancelled.
     update public.records o set deleted = true where o.user_id = uid and o.kind = 'order' and o.id = oid and exists (select 1 from public.records e where e.user_id = uid and e.kind = 'event' and e.id = o.data->>'ev' and e.data->>'date' >= today); return '{"ok":true}';
   elsif p->>'t' = 'markets' and jsonb_typeof(p->'markets') = 'array' then
-    for m in select * from jsonb_array_elements(p->'markets') limit 200 loop if m->>'date' >= today and public.link_event(uid, m) is not null then n := n + 1; end if; end loop; return jsonb_build_object('ok', true, 'markets', n);
+    for m in select * from jsonb_array_elements(p->'markets') limit 200 loop if m->>'date' >= today and public.link_event(uid, m, false) is not null then n := n + 1; end if; end loop; return jsonb_build_object('ok', true, 'markets', n);
   end if;
   return '{"error":"unknown"}';
 end $$;
-revoke all on function public.link_norm(text), public.link_last(text), public.link_event(uuid, jsonb), public.site_event(text, jsonb) from public, anon, authenticated;
+revoke all on function public.link_norm(text), public.link_last(text), public.link_event(uuid, jsonb, boolean), public.site_event(text, jsonb) from public, anon, authenticated;
 grant execute on function public.site_event(text, jsonb) to anon, authenticated;
 do $$ begin alter publication supabase_realtime add table public.records; exception when others then null; end $$;

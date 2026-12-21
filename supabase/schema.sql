@@ -15,12 +15,15 @@ create table if not exists public.records (
 create index if not exists records_user_rev on public.records (user_id, rev);
 
 -- The server numbers every change, so devices can ask "what is new since number X".
--- A deleted record keeps only its id: the content is wiped.
+-- A deleted record keeps only its id: the content is wiped. A deleted date also keeps which website market it was, so the website does not add it again.
 create or replace function public.records_stamp() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   new.rev := nextval('public.records_rev');
-  if new.deleted then new.data := '{}'::jsonb; end if;
+  if new.deleted then
+    new.data := '{}'::jsonb;
+    if tg_op = 'UPDATE' and new.kind = 'event' and coalesce(old.data->>'site', '') <> '' then new.data := jsonb_build_object('site', left(old.data->>'site', 80)); end if;
+  end if;
   return new;
 end $$;
 revoke all on function public.records_stamp() from public, anon, authenticated;
