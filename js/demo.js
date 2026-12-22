@@ -11,7 +11,7 @@ export function demo() {
   P('p4', 'Bringebærsyltetøy', 85, 20, 60, [['i9', 5000], ['i6', 2500]], [['k2', 1], ['k3', 1]]);
   P('p5', 'Hasselnøttkjeks', 75, 24, 60, [['i10', 900], ['i1', 1100], ['i3', 700], ['i6', 600], ['i5', 5]], [['k1', 1], ['k3', 1]]);
   const price = { p1: 89, p2: 95, p3: 120, p4: 85, p5: 75 }, E = (id, name, date, time, place, plan, extra, deadline) => a('event', id, { name, date, time, place, deadline: deadline || '', plan, extra, hours: name === 'Lørdagstorget' ? '7' : '1.5' });
-  const O = (ev, name, items, paid, note, done) => a('order', uid(), { ev, name, contact: '', note: note || '', paid: !!paid, done: !!done, adjs: [], items: Object.entries(items).map(([ref, q]) => ({ ref, qty: String(q), kr: String(price[ref]) })) });
+  let no = 0; const O = (ev, name, items, paid, note, done) => a('order', uid(), { no: ++no, ev, name, contact: '', note: note || '', paid: !!paid, done: !!done, adjs: [], items: Object.entries(items).map(([ref, q]) => ({ ref, qty: String(q), kr: String(price[ref]) })) });
   E('e1', 'REKO Fjordby', addDays(T, 2), '17:00–17:30', 'Parkeringen ved skolen', {}, [], '');
   O('e1', 'Ingrid', { p1: 2, p3: 1 }, 1); O('e1', 'Mohammed', { p2: 1, p4: 2 }, 1); O('e1', 'Solveig', { p3: 2, p5: 1 }, 0, 'Betaler ved henting'); O('e1', 'Tomasz', { p1: 1, p2: 1 }, 1); O('e1', 'Anne-Lise', { p1: 3 }, 0);
   E('e2', 'Lørdagstorget', sat === addDays(T, 2) ? addDays(sat, 7) : sat, '10:00–15:00', 'Torget', { p1: 25, p2: 10, p3: 30, p4: 18, p5: 20 }, [{ d: 'Standleie', kr: '450' }]);

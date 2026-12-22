@@ -11,3 +11,4 @@
 @media(max-width:520px){.good1.ph{grid-template-columns:72px minmax(0,1fr)}.good1.ph img{width:72px;height:72px;align-self:start}.good1 .step,.good1 .end{grid-column:1/-1;justify-self:end}}
 .ok1 .total{margin-bottom:14px}.bar1 button{flex:none}
 @media(max-width:380px){.bar1 button{flex:0 1 auto}}
+.nr{margin:2px 0 10px}.nr b{font-size:26px}
