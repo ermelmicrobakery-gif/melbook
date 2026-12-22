@@ -9,7 +9,8 @@ const HOSTS = [/(^|\.)googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, 
 type Row = { kind: string; id: string; data: Record<string, any> };
 const W = {
   nb: { test: 'Varslene virker.', order: 'Ny bestilling', today: 'I dag', tom: 'I morgen', ords: (n: number) => n === 1 ? '1 bestilling' : n + ' bestillinger', unpaid: (n: number) => n + ' ikke betalt', make: 'Lag', closes: 'Bestillinger stenger kl. 10' },
-  en: { test: 'Notifications work.', order: 'New order', today: 'Today', tom: 'Tomorrow', ords: (n: number) => n === 1 ? '1 order' : n + ' orders', unpaid: (n: number) => n + ' not paid', make: 'Make', closes: 'Orders close at 10:00' }
+  en: { test: 'Notifications work.', order: 'New order', today: 'Today', tom: 'Tomorrow', ords: (n: number) => n === 1 ? '1 order' : n + ' orders', unpaid: (n: number) => n + ' not paid', make: 'Make', closes: 'Orders close at 10:00' },
+  it: { test: 'Le notifiche funzionano.', order: 'Nuovo ordine', today: 'Oggi', tom: 'Domani', ords: (n: number) => n === 1 ? '1 ordine' : n + ' ordini', unpaid: (n: number) => n + ' da incassare', make: 'Da fare', closes: 'Gli ordini chiudono alle 10' }
 };
 async function key() {
   let { data, error } = await db.rpc('push_key', { new_pub: null, new_priv: null }); if (error) throw error;
@@ -20,7 +21,7 @@ async function send(uid: string, make: (l: typeof W.nb) => { title: string; body
   const { data: L, error } = await db.from('push_devices').select('*').eq('user_id', uid).limit(10); if (error) throw error;
   if (!L.length) return 0; const k = await key(); let n = 0;
   for (const d of L) {
-    const m = make(W[d.lang as 'nb' | 'en'] || W.nb); if (!m) continue;
+    const m = make(W[d.lang as 'nb' | 'en' | 'it'] || W.nb); if (!m) continue;
     try {
       const u = new URL(d.endpoint); if (u.protocol !== 'https:' || !HOSTS.some(h => h.test(u.hostname))) throw { statusCode: 410 };
       const r = webpush.generateRequestDetails({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify(m), { TTL: 43200, urgency: 'high', vapidDetails: { subject: 'https://ermelmicrobakery-gif.github.io/melbook/', publicKey: k.pub, privateKey: k.priv } });

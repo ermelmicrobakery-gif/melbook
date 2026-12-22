@@ -9,11 +9,11 @@ import { applyTheme, readLogo, isLogo, FONTS, TEXT_FONTS, PRESETS, BASE } from '
 const { n, sum, today, uid } = C, $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let ui = { tab: 'home', sub: {}, sel: '', open: '', m: today().slice(0, 7), y: +today().slice(0, 4), q: '', unpaid: false, log: 'temp' }, draft = {}, ask = '', toast = '', toastT, D, view = 'login', authMsg = '';
-try { const u = JSON.parse(db.ls.get('tk-ui') || '{}'); if (u.lang) setLang(u.lang); else setLang(/^(nb|nn|no|da|sv)/.test(navigator.language || '') ? 'nb' : 'en') } catch { }
+try { const u = JSON.parse(db.ls.get('tk-ui') || '{}'); if (u.lang) setLang(u.lang); else setLang(/^(nb|nn|no|da|sv)/.test(navigator.language || '') ? 'nb' : /^it/.test(navigator.language || '') ? 'it' : 'en') } catch { }
 const saveUi = () => db.ls.set('tk-ui', JSON.stringify({ tab: ui.tab, lang, quiet: ui.quiet }));
 
 /* ---------- formatting ---------- */
-const money = (v, d = 0) => { try { return (Object.is(Math.round(v * 100), -0) ? 0 : v).toLocaleString(locale(), { style: 'currency', currency: D.settings.cur || 'NOK', currencyDisplay: 'narrowSymbol', minimumFractionDigits: d, maximumFractionDigits: d }) } catch { return v.toFixed(d) } };
+const money = (v, d = 0) => { try { return (Object.is(Math.round(v * 100), -0) ? 0 : v).toLocaleString(locale(), { style: 'currency', currency: D.settings.cur || 'NOK', currencyDisplay: 'narrowSymbol', minimumFractionDigits: d, maximumFractionDigits: d }).replace('NKr', 'kr') } catch { return v.toFixed(d) } };
 const num = (v, d = 1) => v.toLocaleString(locale(), { maximumFractionDigits: d });
 const pct = v => num(v, 0) + ' %';
 const day = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => d ? new Date(d + 'T12:00').toLocaleDateString(locale(), o) : t('Date to be set');
@@ -295,12 +295,13 @@ function settings() {
   <section class="item"><h3>${t('Food safety')}</h3>${check(t('I keep a food safety log (internkontroll)'), 'settings', 'main', 'safety', S.safety)}${S.safety ? `${S.units.map((u, i) => `<div class="cols">${field(t('Name'), 'settings', 'main', `units.${i}.n`, u.n, { cls: 'w2' })}${field(t('Type'), 'settings', 'main', `units.${i}.k`, u.k, { opts: [['chill', t('Fridge')], ['freeze', t('Freezer')]] })}${btn('delUnit', t('Remove'), { i }, 'quiet')}</div>`).join('')}${btn('addUnit', t('Add unit'))}<p class="hint">${t('Keep a log of measurements: units you remove here stay in old entries.')}</p>${F(t('Cooling limit (minutes)'), 'coolMax', { type: 'num' })}` : ''}</section>
   ${db.isDemo() ? '' : pushView() + siteView()}
   <section class="item"><h3>${t('Put the app on your phone')}</h3><p>${t('iPhone: open in Safari, tap Share, then Add to Home Screen. Android: open in Chrome, tap the menu, then Add to Home screen.')}</p></section>
-  <section class="item"><h3>${t('Your data')}</h3><div class="foot">${btn('backup', t('Download backup'))}${btn('csv', t('Orders as a spreadsheet (CSV)'))}<label class="filebtn">${t('Import backup')}<input type="file" id="file" accept=".json,application/json"></label></div><p class="hint">${t('Accepts a Melbook backup or one from the original Er Mel gestionale.').replace('Melbook', APP)}</p>${del('clean12', 'c12', t('Remove old customer details'))}<p class="hint">${t('Clears names, contact details and notes from orders older than 12 months. Totals stay.')}</p></section>
+  <section class="item"><h3>${t('Your data')}</h3><div class="foot">${btn('backup', t('Download backup'))}${btn('csv', t('Orders as a spreadsheet (CSV)'))}<label class="filebtn">${t('Import backup')}<input type="file" id="file" accept=".json,application/json"></label></div><p class="hint">${t('Accepts a Melbook backup or one from the original Er Mel gestionale.').replace('Melbook', APP)}</p>${del('clean12', 'c12', t('Remove old customer details'))}<p class="hint">${t('Clears names, contact details and notes from orders older than 12 months. Totals stay.')}</p>${copyView()}</section>
   <section class="item"><h3>${t('Account')}</h3><div class="foot">${db.isDemo() ? btn('demoReset', t('Start the sample again')) + btn('signout', t('Leave the sample')) : btn('signout', t('Sign out'))}<a href="privacy.html">${t('Privacy')}</a></div>${db.isDemo() ? '' : `<details><summary>${t('Delete account and all data')}</summary><p>${t('This deletes everything for good. Type DELETE to confirm.')}</p>${dr('wipe', t('DELETE'))}${btn('wipe', t('Delete account and all data'), {}, 'danger')}</details>`}</section>`;
 }
 
-let sites = null;
+let sites = null, saved = null;
 const loadSites = () => { if (db.sb && !db.isDemo()) db.links().then(L => { sites = L; if (open) render() }).catch(() => { }) };
+const loadCopies = () => { if (db.sb && !db.isDemo()) db.copies().then(L => { saved = L; if (open) render() }).catch(() => { }) };
 const when = s => new Date(s).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /* ---------- reminders with a date ---------- */
 function todos() {
@@ -323,16 +324,22 @@ async function pushOn() {
   const r = await navigator.serviceWorker.ready, { data, error } = await db.sb.functions.invoke('push', { body: { t: 'key' } }); if (error) throw error;
   const raw = atob(data.key.replace(/-/g, '+').replace(/_/g, '/')), old = await r.pushManager.getSubscription(); if (old) await old.unsubscribe();
   const j = (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) })).toJSON();
-  const x = await db.sb.from('push_devices').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, lang: lang === 'en' ? 'en' : 'nb' }, { onConflict: 'endpoint' }); if (x.error) throw x.error;
+  const x = await db.sb.from('push_devices').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, lang }, { onConflict: 'endpoint' }); if (x.error) throw x.error;
   push = 'on'; say(t('Notifications are on.'));
 }
+const pushLang = async () => { try { const r = canPush() && await navigator.serviceWorker.getRegistration(), s = r && await r.pushManager.getSubscription(); if (s) await db.sb.from('push_devices').update({ lang }).eq('endpoint', s.endpoint) } catch { } };
 async function pushOff() {
   const r = await navigator.serviceWorker.getRegistration(), s = r && await r.pushManager.getSubscription(); push = '';
   if (s) { if (db.sb) await db.sb.from('push_devices').delete().eq('endpoint', s.endpoint); await s.unsubscribe() }
 }
+function copyView() {
+  if (db.isDemo() || !db.sb) return '';
+  const L = saved || [];
+  return `<h3 class="gap">${t('Nightly copies')}</h3><p class="hint">${t('A copy is saved by itself every night when something has changed. The last 14 are kept.')}</p>${L.length ? `<p>${t('Last copy')}: ${when(L[0].at)}</p>${btn('copies', ui.copies ? t('Close') : t('See the copies'), {}, 'link')}${ui.copies ? `<p class="hint">${t('Puts everything back as it was in that copy. What you added later stays.')}</p>${L.map(c => `<div class="line"><span class="grow"><b>${short(c.day)}</b></span><span>${btn('copyGet', t('Download'), { d: c.day }, 'quiet')}${del('copyBack', 'cp' + c.day, t('Bring back'), { d: c.day })}</span></div>`).join('')}` : ''}` : saved ? `<p>${t('The first copy is made tonight.')}</p>` : ''}`;
+}
 function siteView() {
   const L = sites || [];
-  return `<section class="item" id="website"><h3>${t('Your website')}</h3>${L.map(l => l.approved ? `<div class="line"><span><b>${esc(l.label || t('Website'))}</b><small>${t('Connected')}. ${l.last_at ? t('Last message') + ' ' + when(l.last_at) : t('Nothing received yet.')}</small></span>${del('unlink', 'k' + l.key_hash, t('Disconnect'), { id: l.key_hash })}</div>` : `<div class="note"><b>${esc(l.label || t('Website'))}</b> ${t('wants to send its orders here.')} (${when(l.created_at)})<div class="foot">${btn('link', t('Approve'), { id: l.key_hash }, 'main')}${btn('unlink', t('No'), { id: l.key_hash })}</div></div>`).join('') || `<p class="hint">${t('No website connected.')}</p>`}<p class="hint">${t('Orders from a connected website arrive here by themselves, on the right date.')}</p></section>`;
+  return `<section class="item" id="website"><h3>${t('Your website')}</h3>${L.map(l => l.approved ? `<div class="line"><span><b>${esc(l.label || t('Website'))}</b><small>${t('Connected')}. ${l.last_at ? t('Last message') + ' ' + when(l.last_at) : t('Nothing received yet.')}${l.copy ? ' ' + t('Also keeps a full copy every day, customers included.') : ''}</small>${btn('copyLink', l.copy ? t('Stop the copy') : t('Keep a full copy there too'), { id: l.key_hash, v: l.copy ? '' : '1' }, 'link')}</span>${del('unlink', 'k' + l.key_hash, t('Disconnect'), { id: l.key_hash })}</div>` : `<div class="note"><b>${esc(l.label || t('Website'))}</b> ${t('wants to send its orders here.')} (${when(l.created_at)})<div class="foot">${btn('link', t('Approve'), { id: l.key_hash }, 'main')}${btn('unlink', t('No'), { id: l.key_hash })}</div></div>`).join('') || `<p class="hint">${t('No website connected.')}</p>`}<p class="hint">${t('Orders from a connected website arrive here by themselves, on the right date.')}</p></section>`;
 }
 
 /* ---------- entry screens ---------- */
@@ -400,7 +407,7 @@ const A = {
   look: d => db.patch('settings', 'main', { theme: { ...(D.settings.theme || {}), ...PRESETS[d.v] } }), delLogo: () => db.del('settings', 'logo'), relock: () => { db.patch('event', ui.sel, { costs: undefined }); D = db.snapshot(); C.lockCosts(D).filter(x => x.id === ui.sel).forEach(x => db.patch('event', x.id, { costs: x.costs })); say(t('Recalculated with current costs.')) },
   addAdj: d => { const o = db.get('order', d.id); db.patch('order', d.id, { adjs: [...(o.adjs || []), { t: 'discount', d: '', kr: '' }] }) }, delAdj: d => { const o = db.get('order', d.id); db.patch('order', d.id, { adjs: o.adjs.filter((_, i) => i !== +d.i) }) },
   copyExp: () => { const p = C.addMonths(ui.m, -1), L = D.money.filter(x => x.t === 'out' && (x.date || '').startsWith(p)); if (!L.length) return say(t('Last month has no expenses.')); const end = +C.addDays(C.addMonths(ui.m, 1) + '-01', -1).slice(8); L.forEach(x => db.put('money', uid(), { ...x, date: ui.m + '-' + String(Math.min(+x.date.slice(8), end)).padStart(2, '0') })) }, delPay: () => D.pay.filter(p => (p.date || '').startsWith(ui.m)).forEach(p => db.del('pay', p.id)),
-  tab: d => { if (d.v === 'settings') { loadSites(); pushState() } ui.tab = d.v; ui.sel = ''; ui.open = ''; ui.q = ''; scrollTo(0, 0) }, sub: d => { ui.sub[d.key] = d.v; ui.open = '' }, open: d => { ui.sel = d.id; ui.open = ''; ui.q = ''; ui.unpaid = false; ui.sub.ev = 'orders'; scrollTo(0, 0) }, close: () => { ui.sel = ''; scrollTo(0, 0) }, lang: d => setLang(d.v), view: d => { view = d.v; authMsg = '' },
+  tab: d => { if (d.v === 'settings') { loadSites(); loadCopies(); pushState() } ui.tab = d.v; ui.sel = ''; ui.open = ''; ui.q = ''; scrollTo(0, 0) }, sub: d => { ui.sub[d.key] = d.v; ui.open = '' }, open: d => { ui.sel = d.id; ui.open = ''; ui.q = ''; ui.unpaid = false; ui.sub.ev = 'orders'; scrollTo(0, 0) }, close: () => { ui.sel = ''; scrollTo(0, 0) }, lang: d => { setLang(d.v); pushLang() }, view: d => { view = d.v; authMsg = '' },
   newEvent: () => { ui.tab = 'orders'; ui.open = ''; const id = uid(); db.put('event', id, { name: '', date: '', time: '', place: '', deadline: '', plan: {}, extra: [] }); ui.sel = id; ui.sub.ev = 'details' },
   keep: () => { }, doneTodo: d => db.del('todo', d.id), allTodo: () => { ui.todo = true }, quiet: () => { ui.quiet = true }, pushOn, pushOff, pushTest: async () => { const { error } = await db.sb.functions.invoke('push', { body: { t: 'test' } }); if (error) throw error; say(t('Sent. It arrives in a moment.')) }, past: () => { ui.past = !ui.past }, delEvent: d => { const id = d.id || ui.sel; D.order.filter(o => o.ev === id).forEach(o => db.del('order', o.id)); D.sale.filter(o => o.ev === id).forEach(o => db.del('sale', o.id)); db.del('event', id); ui.sel = '' },
   newOrder: () => { const id = uid(); db.put('order', id, { ev: ui.sel, name: '', contact: '', note: '', paid: false, done: false, items: [], adjs: [] }); ui.open = id; ui.q = ''; ui.unpaid = false }, toggle: d => { ui.open = ui.open === d.id ? '' : d.id }, delOrder: d => db.del('order', d.id),
@@ -428,6 +435,7 @@ const A = {
   copyAl: () => copy(shown().map(p => `${p.name}: ${C.productAllergens(p, D).all.map(t).join(', ') || t('none')}${p.alOk ? '' : ' (' + t('not checked') + ')'}`).join('\n')), planReset: d => { const P = structuredClone(D.settings.plan || {}); delete P[d.v]; db.patch('settings', 'main', { plan: P }) }, dossier: () => download(`internkontroll-${today()}.html`, dossier(), 'text/html'),
   link: async d => { await db.approveLink(d.id); say(t('Connected. New orders arrive by themselves.')); sites = await db.links() }, unlink: async d => { await db.removeLink(d.id); sites = await db.links() },
   addUnit: () => db.patch('settings', 'main', { units: [...D.settings.units, { id: uid(), n: '', k: 'chill' }] }), delUnit: d => db.patch('settings', 'main', { units: D.settings.units.filter((_, i) => i !== +d.i) }),
+  copies: () => { ui.copies = !ui.copies }, copyLink: async d => { await db.copyLink(d.id, !!d.v); loadSites() }, copyGet: async d => download(`${APP.toLowerCase()}-${d.d}.json`, JSON.stringify(await db.copy(d.d)), 'application/json'), copyBack: async d => { const k = db.restore(await db.copy(d.d)); lock(); say(`${k} ${t('records imported.')}`) },
   backup: () => download(`${APP.toLowerCase()}-${today()}.json`, db.backup(), 'application/json'),
   csv: () => download(`orders-${today()}.csv`, '\ufeff' + [['Date', 'Name', 'Customer', 'Phone or e-mail', 'Product', 'Quantity', 'Price', 'Paid', 'Note'].map(t), ...D.order.flatMap(o => { const e = D.event.find(q => q.id === o.ev) || {}; return (o.items || []).map(i => [e.date, e.name, o.name, o.contact, iname(i), i.qty, i.kr, o.paid ? 1 : 0, o.note]) })].map(r => r.map(csvCell).join(';')).join('\r\n'), 'text/csv'),
   clean12: () => { const lim = C.addDays(today(), -365), old = new Set(D.event.filter(e => e.date && e.date < lim).map(e => e.id)); let k = 0; D.order.filter(o => old.has(o.ev) && (o.name || o.contact || o.note)).forEach(o => { db.patch('order', o.id, { name: '', contact: '', note: '' }); k++ }); say(`${k} ${t('orders cleaned.')}`) },
@@ -437,7 +445,7 @@ const A = {
 };
 function tally(d, k) { const id = `${ui.sel}~${d.id}~${db.device}`, s = db.get('sale', id) || { ev: ui.sel, ref: d.id, q: 0, un: 0 }, tot = (C.counter(db.get('event', ui.sel), D)[d.id] || {})[k] || 0; if (n(d.d) < 0 && tot <= 0) return; db.put('sale', id, { ...s, [k]: n(s[k]) + n(d.d), kr: s.kr ?? String((prod(d.id) || {}).sell ?? '') }) }
 // Deleting is one tap and comes with Undo. Whole dates and customer details ask first.
-const CONFIRM = ['delEvent', 'clean12', 'delPay', 'unlink'], UNDO = ['delEvent', 'delOrder', 'delMove', 'delProduct', 'doneTodo', 'delPart', 'delMoney', 'delAsset', 'delLog', 'delExtra', 'delAdj', 'delRow', 'delUnit', 'delLogo', 'planReset'];
+const CONFIRM = ['delEvent', 'copyBack', 'clean12', 'delPay', 'unlink'], UNDO = ['delEvent', 'delOrder', 'delMove', 'delProduct', 'doneTodo', 'delPart', 'delMoney', 'delAsset', 'delLog', 'delExtra', 'delAdj', 'delRow', 'delUnit', 'delLogo', 'planReset'];
 const MOVE = ['tab', 'sub', 'open', 'close', 'goEvent', 'month', 'year', 'goMonth', 'newEvent', 'newProduct', 'quickOrder', 'quickSell', 'quickMoney', 'quickStock', 'quickTemp', 'span'], calm = matchMedia('(prefers-reduced-motion:reduce)');
 function show(a) { if (!MOVE.includes(a) || !document.startViewTransition || calm.matches) return render(); document.documentElement.dataset.dir = a === 'close' ? 'back' : ['tab', 'sub', 'span'].includes(a) ? 'fade' : 'on'; try { document.startViewTransition(render) } catch { render() } }
 document.addEventListener('click', async ev => {
@@ -451,7 +459,7 @@ document.addEventListener('click', async ev => {
 });
 function edit(x, v) {
   const { k, id, p } = x.dataset; if (!k) return false;
-  if (k === 'ui') { if (p === 'lang') { setLang(v); saveUi() } else { ui[p] = v; if (p === 'log') draft = {} } } else if (k === '_') draft[p] = v;
+  if (k === 'ui') { if (p === 'lang') { setLang(v); saveUi(); pushLang() } else { ui[p] = v; if (p === 'log') draft = {} } } else if (k === '_') draft[p] = v;
   else if (k === 'settings') { const c = db.get('settings', 'main') || {}, top = p.split('.')[0]; if (p.includes('.') && c[top] === undefined) db.patch('settings', 'main', { [top]: structuredClone(db.settings()[top] ?? {}) }); db.setPath(k, id, p, v) }
   else if (db.get(k, id) || k === 'clean') db.setPath(k, id, p, v); return true;
 }
@@ -483,7 +491,7 @@ document.addEventListener('submit', async e => {
   if (go.isConnected) go.disabled = false; render();
 });
 let who = '';
-function enter(s) { if (!s || !s.user || (open && who === s.user.id && !db.isDemo())) return; who = s.user.id; db.open(who); open = true; authMsg = ''; ui.sel = ''; const first = !db.ready(); if (first) { open = false; authMsg = t('Saving…') } db.sync().finally(() => { if (who === s.user.id) { authMsg = first && db.status !== 'ok' && !db.ready() ? t('Something went wrong. Check the connection and try again.') : ''; open = !authMsg; if (open) { scrollTo(0, 0); lock(); loadSites(); pushState() } render() } }); render() }
+function enter(s) { if (!s || !s.user || (open && who === s.user.id && !db.isDemo())) return; who = s.user.id; db.open(who); open = true; authMsg = ''; ui.sel = ''; const first = !db.ready(); if (first) { open = false; authMsg = t('Saving…') } db.sync().finally(() => { if (who === s.user.id) { authMsg = first && db.status !== 'ok' && !db.ready() ? t('Something went wrong. Check the connection and try again.') : ''; open = !authMsg; if (open) { scrollTo(0, 0); lock(); loadSites(); loadCopies(); pushState() } render() } }); render() }
 db.onChange((k, L) => { if (k === 'web') say(`${t('New order from the website')}: ${L.map(x => x || t('Unnamed')).join(', ')}`); if (open) render() });
 if (db.sb) db.sb.auth.onAuthStateChange((ev, s) => setTimeout(() => {
   if (ev === 'PASSWORD_RECOVERY') { open = false; view = 'newpass'; render(); return }

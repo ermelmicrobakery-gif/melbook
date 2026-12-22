@@ -93,9 +93,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { flu
 addEventListener('pagehide', flush);
 
 /* ---------- website connection ---------- */
-export const links = async () => { const { data, error } = await sb.from('links').select('key_hash,label,approved,created_at,last_at').order('created_at'); if (error) throw error; return data };
+export const links = async () => { const { data, error } = await sb.from('links').select('key_hash,label,approved,copy,created_at,last_at').order('created_at'); if (error) throw error; return data };
 export const approveLink = async h => { const { error } = await sb.from('links').update({ approved: true }).eq('key_hash', h); if (error) throw error };
 export const removeLink = async h => { const { error } = await sb.from('links').delete().eq('key_hash', h); if (error) throw error };
+
+export const copyLink = async (h, copy) => { const { error } = await sb.from('links').update({ copy }).eq('key_hash', h); if (error) throw error };
+export const copies = async () => { const { data, error } = await sb.rpc('my_copies'); if (error) throw error; return data };
+export const copy = async d => { const { data, error } = await sb.rpc('my_copy', { d }); if (error || !data) throw error || new Error('copy'); return data };
 
 /* ---------- backup ---------- */
 export const backup = () => JSON.stringify({ app: 'melbook', v: 1, at: new Date().toISOString(), rows: KINDS.map(k => [k, all(k)]) });

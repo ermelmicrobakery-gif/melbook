@@ -8,3 +8,8 @@ test('every text on screen exists in Norwegian', () => {
   const miss = [...keys].map(k => k.replace(/\\'/g, "'")).filter(k => !src.includes(`'${k.replace(/'/g, "\\'")}':`)); assert.deepEqual(miss, []);
   setLang('en'); assert.equal(t('fees'), 'Fees and card charges');
 });
+
+test('Italian has every text that Norwegian has', async () => {
+  const { LANGS } = await import('../js/i18n.js'), [nb, it] = [LANGS.nb[1], LANGS.it[1]];
+  assert.deepEqual(Object.keys(nb).filter(k => !it[k]), []); assert.deepEqual(Object.keys(it).filter(k => !nb[k]), []);
+});
