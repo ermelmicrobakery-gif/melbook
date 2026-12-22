@@ -14,7 +14,7 @@ const E = () => V.dates.find(d => d.id === ev && d.open), left = p => { const L 
 const photo = u => typeof u === 'string' && u.startsWith(SUPABASE_URL + '/storage/v1/object/public/photos/') ? u : '';
 async function load() {
   try {
-    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/shop_view', { method: 'POST', headers: { apikey: SUPABASE_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ s: slug }) }); if (!r.ok) throw 0; V = await r.json(); state = V ? 'ok' : 'none';
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/shop_view', { method: 'POST', headers: { apikey: SUPABASE_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ s: slug }) }); if (!r.ok) throw 0; V = await r.json(); V?.dates.forEach(d => { d.time = String(d.time || '').split('·')[0].trim() }); state = V ? 'ok' : 'none';
   } catch { state = V ? 'ok' : 'net' }
   if (V) { applyTheme(V.theme); document.title = V.name || 'Bestilling'; if (!E()) ev = V.dates.find(d => d.open)?.id || ''; trim() }
   draw();
