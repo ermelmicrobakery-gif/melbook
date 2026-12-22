@@ -29,4 +29,10 @@ export async function readLogo(file) {
   for (const size of [480, 360, 260, 180, 120]) { const k = Math.min(1, size / w, size / 2 / h) || 1, c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); for (const x of [c.toDataURL('image/png'), c.toDataURL('image/webp', .85)]) if (x.length < 50000 && x.length > 100) return x }
   throw new Error('logo');
 }
+// A product photo for the order page: at most 900 px, saved as a small file.
+export async function readPhoto(file) {
+  const im = await createImageBitmap(file), k = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+  for (const q of [.82, .65, .45, .3]) { const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); if (b && b.size < 380000) return b }
+  throw new Error('photo');
+}
 export const isLogo = s => typeof s === 'string' && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s) && s.length < 55000;

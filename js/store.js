@@ -101,6 +101,14 @@ export const copyLink = async (h, copy) => { const { error } = await sb.from('li
 export const copies = async () => { const { data, error } = await sb.rpc('my_copies'); if (error) throw error; return data };
 export const copy = async d => { const { data, error } = await sb.rpc('my_copy', { d }); if (error || !data) throw error || new Error('copy'); return data };
 
+/* ---------- order page ---------- */
+export const claimShop = async slug => { const { error } = await sb.from('shops').upsert({ user_id: user, slug, live: true }); return error ? (error.code === '23505' ? 'taken' : 'error') : '' };
+export const liveShop = async live => { const { error } = await sb.from('shops').update({ live }).eq('user_id', user); if (error) throw error };
+const photoPath = u => decodeURIComponent(String(u || '').split('/public/photos/')[1] || '');
+export const addPhoto = async (id, blob) => { const path = `${user}/${uid()}${uid()}.jpg`, { error } = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }); if (error) throw error; return sb.storage.from('photos').getPublicUrl(path).data.publicUrl };
+export const delPhoto = u => { const p = photoPath(u); return p ? sb.storage.from('photos').remove([p]).catch(() => { }) : null };
+export const wipePhotos = async () => { const { data } = await sb.storage.from('photos').list(user, { limit: 1000 }); if (data?.length) await sb.storage.from('photos').remove(data.map(f => `${user}/${f.name}`)) };
+
 /* ---------- backup ---------- */
 export const backup = () => JSON.stringify({ app: 'melbook', v: 1, at: new Date().toISOString(), rows: KINDS.map(k => [k, all(k)]) });
 export function restore(B) {

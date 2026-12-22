@@ -1,0 +1,13 @@
+/* The customer's page. Same tokens as the app, so each producer's own colours and fonts carry over. */
+.sh{background:var(--awn);color:var(--hd);display:block;padding:max(18px,env(safe-area-inset-top)) max(18px,calc((100vw - 760px)/2)) 26px}
+.sh .langs{display:flex;justify-content:flex-end;gap:2px;margin:0 -8px 8px 0}.sh .langs button{background:none;color:var(--hd2);min-height:44px;padding:8px}.sh .langs [aria-pressed=true]{color:var(--hd);text-decoration:underline;text-underline-offset:5px}
+.sh img{display:block;max-height:110px;max-width:min(260px,70vw)}.sh img.tile{background:#fff;border-radius:12px;padding:10px}.sh h1{margin-top:4px;overflow-wrap:anywhere}.sh p{color:var(--hd2);margin-top:12px;max-width:56ch;white-space:pre-line}
+#shop main{max-width:796px;padding:26px 18px 150px}#shop h2{margin:0 0 12px}.sec{margin-bottom:36px}
+.ev[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--blue)}.ev:disabled{opacity:.6}
+.good1{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:16px 0;border-bottom:1px solid var(--rule);align-items:center}.good1.ph{grid-template-columns:104px minmax(0,1fr) auto}
+.good1 img{width:104px;height:104px;object-fit:cover;border-radius:12px;background:var(--soft)}.good1 h3{margin:0;overflow-wrap:anywhere}.good1 p{font-size:15px;margin:3px 0;white-space:pre-line}.good1 small{display:block}.good1 .kr{font-weight:700;font-variant-numeric:tabular-nums}
+.bar1{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--rule);padding:12px max(18px,calc((100vw - 760px)/2)) calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:center;gap:16px;z-index:4}.bar1 b{font-size:22px;font-variant-numeric:tabular-nums}.bar1 small{display:block}
+.ok1{background:var(--soft);border-radius:18px;padding:22px}.ok1 h2{font-size:28px}.legal{border-top:1px solid var(--rule);padding-top:16px;color:var(--mute);font-size:14px}.legal p{margin:4px 0}.hp{position:absolute;left:-9999px}
+@media(max-width:520px){.good1.ph{grid-template-columns:72px minmax(0,1fr)}.good1.ph img{width:72px;height:72px;align-self:start}.good1 .step,.good1 .end{grid-column:1/-1;justify-self:end}}
+.ok1 .total{margin-bottom:14px}.bar1 button{flex:none}
+@media(max-width:380px){.bar1 button{flex:0 1 auto}}
