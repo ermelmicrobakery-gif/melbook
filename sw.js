@@ -1,5 +1,5 @@
 // Keeps a copy of the app itself on the device so it opens without a connection. Account data is not stored here.
-const V = 'app-18', FILES = ['./', 'index.html', 'app.css', 'privacy.html', 'manifest.webmanifest', 'vendor/supabase.js', ...['figtree', 'instrument-sans', 'dm-sans', 'nunito', 'outfit', 'antonio', 'lora', 'fraunces', 'playfair-display', 'caveat'].map(f => `vendor/${f}.woff2`), 'icons/icon.svg', 'js/privacy.js', ...['app', 'core', 'store', 'i18n', 'it', 'plan', 'demo', 'theme', 'config'].map(f => `js/${f}.js`)];
+const V = 'app-19', FILES = ['./', 'index.html', 'app.css', 'privacy.html', 'manifest.webmanifest', 'vendor/supabase.js', ...['figtree', 'instrument-sans', 'dm-sans', 'nunito', 'outfit', 'antonio', 'lora', 'fraunces', 'playfair-display', 'caveat'].map(f => `vendor/${f}.woff2`), 'icons/icon.svg', 'js/privacy.js', ...['app', 'core', 'store', 'i18n', 'it', 'plan', 'demo', 'theme', 'config'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
