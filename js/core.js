@@ -19,7 +19,10 @@ export const allergenHints = name => HINT.filter(([r]) => r.test(name || '')).ma
 const byId = (L, id) => L.find(x => x.id === id);
 export const ingredientCost = i => n(i.qty) > 0 ? n(i.price) / (n(i.qty) * (UNIT[i.unit] || 1)) : 0;
 export const packCost = p => n(p.qty) > 0 ? n(p.price) / n(p.qty) : 0;
-const exVat = (v, S) => v / (1 + n(S.vat) / 100);
+// VAT and tax can start on a date, so months before it keep the result they had.
+export const vatRate = (S, day = today()) => S.vatFrom && day < S.vatFrom ? 0 : n(S.vat);
+export const taxRate = (S, m) => S.taxFrom && m < S.taxFrom ? 0 : n(S.tax);
+const exVat = (v, S, day) => v / (1 + vatRate(S, day) / 100);
 
 // Cost and margin of one piece. A product without a recipe uses the costs typed by hand.
 export function productCost(p, D) {
@@ -29,7 +32,7 @@ export function productCost(p, D) {
   const labour = n(p.min) / 60 * n(S.labor), over = (ing + pack + labour) * n(S.over) / 100;
   const mat = recipe ? (ing + pack) / y : n(p.mat), full = recipe ? (ing + pack + labour + over) / y : Math.max(n(p.full), n(p.mat));
   const net = exVat(n(p.sell), S), tg = n(S.target);
-  return { recipe, y, ing, pack, labour, over, batch: ing + pack + labour + over, mat, full, net, margin: net - full, pct: net > 0 ? (net - full) / net * 100 : 0, matPct: net > 0 ? mat / net * 100 : 0, suggest: tg < 100 ? full / (1 - tg / 100) * (1 + n(S.vat) / 100) : 0 };
+  return { recipe, y, ing, pack, labour, over, batch: ing + pack + labour + over, mat, full, net, margin: net - full, pct: net > 0 ? (net - full) / net * 100 : 0, matPct: net > 0 ? mat / net * 100 : 0, suggest: tg < 100 ? full / (1 - tg / 100) * (1 + vatRate(S) / 100) : 0 };
 }
 export function productAllergens(p, D) {
   const auto = {};
@@ -75,7 +78,7 @@ export function eventResult(e, D) {
     if (b.un && !D.move.some(m => m.ref === b.ref && m.date && m.date <= e.date)) { b.waste = c.mat * b.un; b.min += n(c.min) * b.un }
   });
   const L = Object.values(by), T = k => sum(L.map(b => b[k])), mat = T('mat'), waste = T('waste'), fee = gross * n(S.fee) / 100;
-  const extra = sum((e.extra || []).map(x => n(x.kr))) + sum(orders.map(orderCost)), net = exVat(gross, S), work = T('full') - mat, hours = T('min') / 60 + n(e.hours);
+  const extra = sum((e.extra || []).map(x => n(x.kr))) + sum(orders.map(orderCost)), net = exVat(gross, S, e.date || undefined), work = T('full') - mat, hours = T('min') / 60 + n(e.hours);
   const contrib = net - mat - waste - fee - extra;
   return { by: L, gross, paid, desk, net, vat: gross - net, mat, waste, fee, extra, work, contrib, result: contrib - work, hours, stall: n(e.hours), perHour: hours > 0 ? contrib / hours : null };
 }
@@ -132,9 +135,11 @@ export function month(D, m, day = today()) {
   const sales = all('net'), est = S.est ? all('mat') : 0, waste = S.est ? all('waste') + thrown : 0, extra = all('extra');
   // Real fees from the payment report replace the estimate as soon as the month has a report.
   const feeReal = pays.length > 0, fee = feeReal ? sum(pays.map(p => Math.abs(n(p.f)))) : all('fee');
-  const income = sales + other, costs = est + waste + fee + extra + spent, dep = sum(D.asset.map(a => depreciation(a, m))), profit = income - costs - dep, tax = Math.max(profit, 0) * n(S.tax) / 100, own = profit - tax;
-  const variable = est + waste + fee + cat(['ingredients', 'packaging', 'fees']), cm = income > 0 ? 1 - variable / income : 0, debt = sum(D.asset.filter(a => a.loan).map(a => depreciation(a, m))), bought = sum(D.asset.filter(a => a.from === m && !a.loan).map(a => n(a.cost))), hours = all('hours');
-  return { events: ev.length, sales, vat: all('vat'), coming: sum(R.filter(r => r.e.date > day).map(r => r.net)), due: all('gross') - all('paid'), other, income, est, waste, fee, feeReal, extra, spent, variable, food: est + waste + cat(['ingredients', 'packaging']), staff: cat(['staff']), costs, dep, profit, tax, own, loan, bought, debt, cash: own + dep - debt - loan - bought, hours, perHour: hours > 0 ? profit / hours : null, even: cm > 0 ? (costs - variable + dep) / cm : 0, double: est > 0 && cat(['ingredients', 'packaging']) > 0, doubleFee: fee > 0 && cat(['fees']) > 0 };
+  const income = sales + other, costs = est + waste + fee + extra + spent, spread = f => sum(D.asset.filter(f).map(a => depreciation(a, m))), dep = spread(a => !a.loan), debt = spread(a => a.loan);
+  // Paying back a loan is not a cost: tax is worked out first, then the instalment comes out of what is left.
+  const taxPct = taxRate(S, m), profit = income - costs - dep, tax = Math.max(profit, 0) * taxPct / 100, own = profit - tax - debt;
+  const variable = est + waste + fee + cat(['ingredients', 'packaging', 'fees']), cm = income > 0 ? 1 - variable / income : 0, bought = sum(D.asset.filter(a => a.from === m && !a.loan).map(a => n(a.cost))), hours = all('hours');
+  return { events: ev.length, sales, vat: all('vat'), coming: sum(R.filter(r => r.e.date > day).map(r => r.net)), due: all('gross') - all('paid'), other, income, est, waste, fee, feeReal, extra, spent, variable, food: est + waste + cat(['ingredients', 'packaging']), staff: cat(['staff']), costs, dep, profit, taxPct, tax, own, loan, bought, debt, cash: own + dep - loan - bought, hours, perHour: hours > 0 ? (profit - debt) / hours : null, even: cm > 0 ? (costs - variable + dep + debt) / cm : 0, double: est > 0 && cat(['ingredients', 'packaging']) > 0, doubleFee: fee > 0 && cat(['fees']) > 0 };
 }
 // Which products and which places really earn. Only dates that have been held count.
 export function analysis(D, from, to, day = today()) {
@@ -142,7 +147,7 @@ export function analysis(D, from, to, day = today()) {
   D.event.filter(e => e.date && e.date <= day && e.date >= from && e.date <= to).forEach(e => {
     const r = eventResult(e, D), k = (e.name || '').trim().toLowerCase(), w = W[k] || (W[k] = { name: (e.name || '').trim(), dates: 0, net: 0, contrib: 0, hours: 0, waste: 0, noHours: 0 });
     w.dates++; w.net += r.net; w.contrib += r.contrib; w.hours += r.hours; w.waste += r.waste; if (!r.stall) w.noHours++; hours += r.hours; contrib += r.contrib; net += r.net;
-    r.by.forEach(b => { const p = P[b.ref] || (P[b.ref] = { ref: b.ref, q: 0, un: 0, net: 0, mat: 0, waste: 0, min: 0, contrib: 0 }), v = exVat(b.kr, D.settings), fee = b.kr * n(D.settings.fee) / 100; p.q += b.q; p.un += b.un; p.net += v; p.mat += b.mat; p.waste += b.waste; p.min += b.min; p.contrib += v - b.mat - b.waste - fee });
+    r.by.forEach(b => { const p = P[b.ref] || (P[b.ref] = { ref: b.ref, q: 0, un: 0, net: 0, mat: 0, waste: 0, min: 0, contrib: 0 }), v = exVat(b.kr, D.settings, e.date), fee = b.kr * n(D.settings.fee) / 100; p.q += b.q; p.un += b.un; p.net += v; p.mat += b.mat; p.waste += b.waste; p.min += b.min; p.contrib += v - b.mat - b.waste - fee });
   });
   const f = x => ({ ...x, pct: x.net > 0 ? x.contrib / x.net * 100 : null }), top = (a, b) => b.contrib - a.contrib;
   return { products: Object.values(P).map(x => f({ ...x, perHour: x.min > 0 ? x.contrib / (x.min / 60) : null })).sort(top), places: Object.values(W).map(x => f({ ...x, perHour: x.hours > 0 ? x.contrib / x.hours : null })).sort(top), hours, contrib, net };

@@ -44,3 +44,13 @@ test('any colours stay readable', async () => {
   const T = await import('../js/theme.js'), two = v => /light-dark\((#\w+),(#\w+)\)/.exec(v).slice(1);
   for (const main of ['#ffff00', '#ffffff', '#000000', '#1746c7', '#888888', '#ff66aa', '#b8322a']) for (const bg of ['#ffffff', '#f5efe4', '#000000', '#ffee00']) for (const accent of ['#ffc93c', '#000000', '#ffffff']) { const k = T.tokens({ main, bg, accent }); for (const i of [0, 1]) for (const [a, b] of [['--ink', '--bg'], ['--ink', '--soft'], ['--mute', '--soft'], ['--blue', '--soft'], ['--on', '--blue'], ['--ink', '--sunbg']]) { const c = T.contrast(two(k[a])[i], two(k[b])[i]); assert.ok(c >= 4.4, `${a} on ${b} ${main} ${bg} ${accent} theme ${i}: ${c}`) } assert.ok(T.contrast(k['--hd'], k['--awn']) >= 4.4 && T.contrast(k['--hd2'], k['--awn']) >= 4.4 && T.contrast(k['--suni'], k['--sun']) >= 4.4, main) }
 });
+
+test('tax and VAT start on a date, and a loan is taken out after tax', () => {
+  const D = { settings: { vat: '15', vatFrom: '2027-01-10', tax: '25', taxFrom: '2027-01', est: false }, ingredient: [], packaging: [], sale: [], move: [], pay: [], money: [], done: [], todo: [], product: [{ id: 'p', sell: '100', mat: '20', full: '20' }],
+    event: ['2026-12-12', '2027-01-09', '2027-01-10'].map((date, i) => ({ id: 'e' + i, date })), order: [0, 1, 2].map(i => ({ id: 'o' + i, ev: 'e' + i, items: [{ ref: 'p', qty: '100', kr: '115' }] })), asset: [{ cost: '150000', yrs: '2,5', from: '2026-10', loan: true }] };
+  const dec = C.month(D, '2026-12'), jan = C.month(D, '2027-01');
+  near(dec.vat, 0); near(dec.tax, 0); near(dec.debt, 5000); near(dec.own, 11500 - 5000);
+  near(jan.income, 11500 + 10000); near(jan.vat, 1500); near(jan.profit, 21500); near(jan.tax, 5375); near(jan.own, 21500 - 5375 - 5000); near(jan.cash, jan.own); assert.equal(jan.taxPct, 25);
+  near(C.month(D, '2029-03').debt, 5000); near(C.month(D, '2029-04').debt, 0);
+  D.settings = { vat: '15', tax: '25', est: false }; near(C.month(D, '2026-12').income, 10000); near(C.month(D, '2026-12').tax, 2500);
+});
