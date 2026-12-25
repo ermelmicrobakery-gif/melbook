@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Aggiorna Melbook</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;font:18px/1.5 system-ui,sans-serif;background:#1746c7;color:#fff;padding:24px}img{width:110px;border-radius:26px;margin:auto}a{color:#ffc93c}</style></head>
+<body><img src="icons/icon-192.png" alt=""><h1>Melbook</h1><p id="m">Scarico la versione nuova…</p>
+<script>
+// Replaces the app's files on this device. Your data, sign-in and notifications are not touched.
+(async () => {
+  const F = ["app.css", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/icon.svg", "index.html", "js/app.js", "js/config.js", "js/core.js", "js/demo.js", "js/i18n.js", "js/it.js", "js/plan.js", "js/privacy.js", "js/recap.js", "js/store.js", "js/theme.js", "manifest.webmanifest", "privacy.html", "vendor/antonio.woff2", "vendor/caveat.woff2", "vendor/dm-sans.woff2", "vendor/figtree.woff2", "vendor/fraunces.woff2", "vendor/instrument-sans.woff2", "vendor/lora.woff2", "vendor/nunito.woff2", "vendor/outfit.woff2", "vendor/playfair-display.woff2", "vendor/supabase.js"], m = document.getElementById('m');
+  try {
+    if (self.caches) for (const k of await caches.keys()) if (k.startsWith('app-')) await caches.delete(k);
+    await Promise.all(F.map(f => fetch(f, { cache: 'reload' }).then(r => { if (!r.ok) throw 0 }))); await fetch('./', { cache: 'reload' });
+    if ('serviceWorker' in navigator) { const r = await navigator.serviceWorker.getRegistration('./'); if (r) await r.update().catch(() => { }) }
+    m.textContent = 'Fatto, apro l’app.'; location.replace('./');
+  } catch (e) { m.innerHTML = 'Non riesco a scaricarla. Controlla la rete e <a href="aggiorna.html">riprova</a>.' }
+})();
+</script></body></html>

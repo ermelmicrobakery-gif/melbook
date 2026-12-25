@@ -378,7 +378,8 @@ function siteView() {
 }
 
 let bread = null; // connection to Melbread; the code is shown only right after it is made
-const loadBread = () => { if (db.sb && !db.isDemo()) db.planLink('state').then(x => { bread = { ...x, key: bread?.key }; if (open) render() }).catch(() => { }) };
+// Never lets this part stop the settings screen, not even while an update is only half downloaded.
+const loadBread = () => { if (db.sb && !db.isDemo() && db.planLink) db.planLink('state').then(x => { bread = { ...x, key: bread?.key }; if (open) render() }).catch(() => { }) };
 const breadUrl = k => new URL('../melbread/#melbook=' + k, location.href.split('#')[0]).href;
 function breadView() {
   const B = bread || {};
@@ -570,4 +571,10 @@ if (db.sb) db.sb.auth.onAuthStateChange((ev, s) => setTimeout(() => {
 // A shown preview opens straight in the sample; the real app opens on the sign-in screen.
 if (document.documentElement.dataset.start === 'demo') startDemo();
 render();
-if ('serviceWorker' in navigator && self === top && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && self === top && location.protocol.startsWith('http')) {
+  // A new version takes over when you come back to the app and nothing is half written.
+  const had = !!navigator.serviceWorker.controller; let fresh = false, reg;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { fresh = had });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (fresh && !Object.values(draft).some(Boolean)) { fresh = false; db.flush(); location.reload() } else reg?.update().catch(() => { }) });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { reg = r }).catch(() => { });
+}
