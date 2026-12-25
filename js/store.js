@@ -97,6 +97,8 @@ export const links = async () => { const { data, error } = await sb.from('links'
 export const approveLink = async h => { const { error } = await sb.from('links').update({ approved: true }).eq('key_hash', h); if (error) throw error };
 export const removeLink = async h => { const { error } = await sb.from('links').delete().eq('key_hash', h); if (error) throw error };
 
+// Melbread reads how many breads to make. act: state, new (gives the code once) or del.
+export const planLink = async act => { const { data, error } = await sb.rpc('plan_link', { act }); if (error || data?.error) throw error || new Error(data.error); return data };
 export const copyLink = async (h, copy) => { const { error } = await sb.from('links').update({ copy }).eq('key_hash', h); if (error) throw error };
 export const copies = async () => { const { data, error } = await sb.rpc('my_copies'); if (error) throw error; return data };
 export const copy = async d => { const { data, error } = await sb.rpc('my_copy', { d }); if (error || !data) throw error || new Error('copy'); return data };
